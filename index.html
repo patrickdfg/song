@@ -341,19 +341,52 @@ function render() {
       </div>`;
     const texts = { title: [songTitle(o), "제목"], style: [st, "스타일"], lyrics: [ly, "가사"], gemini: [gp, "제미나이용 부탁"] };
     s.querySelectorAll("[data-c]").forEach((b) => b.onclick = () => copy(...texts[b.dataset.c]));
-    $("bar").innerHTML = `<button class="btn ghost" id="edit">✏️ 고치기</button><button class="btn" id="again">🎵 새 노래</button>`;
+    if (window.songSend && !o.sent) {
+      $("bar").innerHTML = `<button class="btn ghost" id="edit">✏️ 고치기</button><button class="btn pink" id="send">📮 선생님께 보내기</button>`;
+      $("send").onclick = async () => {
+        const btn = $("send");
+        btn.disabled = true; btn.textContent = "보내는 중…";
+        try {
+          await window.songSend({
+            artist: o.artist.trim(), title: songTitle(o), mood: m.name, genre: g.name,
+            inst: o.inst.map((id) => find(INSTRUMENTS, id).name), voice: v.name,
+            lyrics: ly, style: st, gemini: gp,
+          });
+          o.sent = true; saveHistory(o); render();
+          toast("선생님께 보냈어요!");
+        } catch (e) {
+          btn.disabled = false; btn.textContent = "📮 다시 보내기";
+          toast("보내지 못했어요. 선생님을 불러 주세요");
+        }
+      };
+    } else {
+      $("bar").innerHTML = `<button class="btn ghost" id="edit">✏️ 고치기</button><button class="btn" id="again">🎵 새 노래</button>`;
+      $("again").onclick = () => { order = blank(); go(0); };
+    }
     $("edit").onclick = () => go(STEPS.indexOf("words"));
-    $("again").onclick = () => { order = blank(); go(0); };
+    if (o.sent) s.querySelector(".lead").textContent = "선생님께 보냈어요! 노래가 나올 때까지 표지를 그려요";
   }
 }
 
 function finish() {
   order.saved = order.saved || Date.now();
+  order.sent = false;
   saveHistory(order);
   go(STEPS.indexOf("ticket"));
 }
 
 render();
+</script>
+<script type="module">
+  // Firebase 설정이 있으면 주문서를 선생님 페이지로 보내는 기능을 켠다
+  import { configured, connect, roomCode, ordersPath } from "./firebase.js";
+  if (configured) {
+    window.songSend = async (data) => {
+      const { d, db } = await connect();
+      await d.push(d.ref(db, ordersPath(roomCode())), { ...data, done: false, createdAt: d.serverTimestamp() });
+    };
+    render();
+  }
 </script>
 </body>
 </html>

@@ -1,0 +1,254 @@
+<!-- 아이들이 보낸 노래 주문서를 24시간 동안 모아 보고 프롬프트를 복사하는 선생님 페이지 -->
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>선생님 페이지 · 노래 주문서</title>
+<style>
+  :root { --ink: #2b2150; --soft: #6b6390; --bg: #f7f5ff; --card: #fff; --violet: #7b5cff; --pink: #ff4f9a; --mint: #1f9d8f; --line: #e6e0ff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "맑은 고딕", "Apple SD Gothic Neo", system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 20px 18px 60px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin-bottom: 16px; }
+  h1 { font-size: 24px; margin: 0; flex: 1 1 auto; }
+  .room { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+  .room input { font: inherit; width: 120px; padding: 7px 10px; border: 2px solid var(--line); border-radius: 10px; }
+  .tabs { display: flex; gap: 6px; }
+  .tabs button, .room button { font: inherit; font-size: 15px; border: 2px solid var(--line); background: #fff; color: var(--soft); border-radius: 999px; padding: 6px 14px; cursor: pointer; }
+  .tabs button[aria-pressed="true"] { background: var(--violet); border-color: var(--violet); color: #fff; }
+  .status { font-size: 14px; color: var(--soft); margin: 0 0 14px; }
+  .warn { background: #fff4e0; border: 2px solid #f2d49b; border-radius: 14px; padding: 14px 16px; line-height: 1.6; }
+  .warn code { background: #fff; padding: 1px 6px; border-radius: 6px; }
+  .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+  .card { background: var(--card); border-radius: 18px; padding: 16px; box-shadow: 0 3px 0 var(--line); display: flex; flex-direction: column; gap: 10px; }
+  .card.done { opacity: .55; }
+  .top { display: flex; align-items: baseline; gap: 8px; }
+  .top h2 { font-size: 20px; margin: 0; flex: 1; overflow-wrap: anywhere; }
+  .time { font-size: 13px; color: var(--soft); white-space: nowrap; }
+  .by { font-size: 15px; color: var(--soft); }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tag { background: #f1edff; border-radius: 999px; padding: 3px 10px; font-size: 13px; }
+  pre { margin: 0; white-space: pre-wrap; font: inherit; font-size: 14px; line-height: 1.5; background: #fffaf2; border-radius: 12px; padding: 10px 12px; max-height: 170px; overflow: auto; }
+  .style { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; background: #f6f4ff; border-radius: 10px; padding: 8px 10px; overflow-wrap: anywhere; }
+  .copies { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .copies button, .acts button { font: inherit; font-size: 14px; border: 0; border-radius: 10px; padding: 9px 6px; cursor: pointer; background: #efeaff; color: var(--violet); }
+  .copies button:active, .acts button:active { transform: translateY(1px); }
+  .acts { display: flex; gap: 6px; }
+  .acts .doneBtn { flex: 1; background: var(--mint); color: #fff; }
+  .card.done .acts .doneBtn { background: #e5e5e5; color: var(--ink); }
+  .acts .del { background: #fff0f6; color: var(--pink); }
+  .acts .del.armed { background: var(--pink); color: #fff; }
+  .empty { text-align: center; color: var(--soft); padding: 60px 0; font-size: 18px; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 18px; border-radius: 999px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  button:focus-visible, input:focus-visible { outline: 3px solid #ffc94d; outline-offset: 2px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🎵 노래 주문서 · 선생님 페이지</h1>
+    <div class="room"><button id="login" hidden>Google로 로그인</button><button id="logout" hidden>로그아웃</button></div>
+    <div id="roomControl" class="room" hidden><label for="room">반 코드</label><input id="room" placeholder="전체 반" maxlength="20"><button id="go">바꾸기</button></div>
+    <div id="tabs" class="tabs" hidden role="group" aria-label="보기">
+      <button data-f="todo" aria-pressed="true">만들 것</button>
+      <button data-f="done" aria-pressed="false">완료</button>
+      <button data-f="all" aria-pressed="false">전체</button>
+    </div>
+  </header>
+  <p class="status" id="status">연결하는 중…</p>
+  <div id="list" class="list"></div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script type="module">
+import { url, publicKey, table } from "./config.js";
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const room = (new URLSearchParams(location.search).get("room") || "").replace(/[^0-9A-Za-z가-힣_-]/g, "").slice(0, 20);
+let client;
+let revision = 0;
+let expiryTimer;
+let refreshTimer;
+let signedIn = false;
+let filter = "todo";
+let orders = [];
+
+
+$("room").value = room;
+$("go").onclick = () => {
+  const u = new URL(location.href);
+  if ($("room").value.trim()) u.searchParams.set("room", $("room").value.trim());
+  else u.searchParams.delete("room");
+  location.href = u.toString();
+};
+document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => {
+  filter = b.dataset.f;
+  document.querySelectorAll(".tabs button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  draw();
+});
+
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 1500);
+}
+
+async function copy(text, label) {
+  try { await navigator.clipboard.writeText(text); }
+  catch (e) {
+    const ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); } catch (e2) {}
+    ta.remove();
+  }
+  toast(`${label} 복사했어요`);
+}
+
+function when(ts) {
+  if (typeof ts !== "number") return "";
+  const d = new Date(ts);
+  return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function draw() {
+  clearTimeout(expiryTimer);
+  orders = orders.filter(o => Date.parse(o.created_at) + 86400000 > Date.now());
+  if (orders.length) {
+    const nextExpiry = Date.parse(orders[orders.length - 1].created_at) + 86400000;
+    expiryTimer = setTimeout(draw, Math.max(1, nextExpiry - Date.now()));
+  }
+  const shown = orders.filter((o) => filter === "all" || (filter === "done" ? o.done : !o.done));
+  const todo = orders.filter((o) => !o.done).length;
+  $("status").textContent = `${room || "전체 반"} · 전체 ${orders.length}개 · 만들 것 ${todo}개 · 제출 후 24시간 보관`;
+  if (!shown.length) { $("list").innerHTML = `<div class="empty">${filter === "done" ? "완료한 주문서가 없어요" : "아직 주문서가 없어요"}</div>`; return; }
+  $("list").innerHTML = shown.map((o) => `
+    <article class="card ${o.done ? "done" : ""}" data-id="${esc(o.id)}">
+      <div class="top"><h2>${esc(o.title)}</h2><span class="time">${when(Date.parse(o.created_at))}</span></div>
+      <div class="by">${esc(o.artist)} · ${esc(o.room)}</div>
+      <div class="tags">${[o.mood, o.genre, ...(o.inst || []), o.voice].filter(Boolean).map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</div>
+      <div class="style">${esc(o.style)}</div>
+      <pre>${esc(o.lyrics)}</pre>
+      <div class="copies">
+        <button data-c="title">제목</button><button data-c="style">스타일</button><button data-c="lyrics">가사</button><button data-c="gemini">프롬프트 복사</button>
+      </div>
+      <div class="acts">
+        <button class="doneBtn">${o.done ? "↩ 다시 만들 것으로" : "✔ 노래 만들었어요"}</button>
+        <button class="del">삭제</button>
+      </div>
+    </article>`).join("");
+  $("list").querySelectorAll(".card").forEach((card) => {
+    const o = orders.find((x) => x.id === card.dataset.id);
+    const label = { title: "제목", style: "스타일", lyrics: "가사", gemini: "제미나이용 부탁" };
+    card.querySelectorAll("[data-c]").forEach((b) => b.onclick = () => copy(o[b.dataset.c] || "", label[b.dataset.c]));
+    card.querySelector(".doneBtn").onclick = () => changeOrder(o.id, !o.done);
+    const del = card.querySelector(".del");
+    del.onclick = () => {
+      if (!del.classList.contains("armed")) {
+        del.classList.add("armed"); del.textContent = "한 번 더 누르면 삭제";
+        setTimeout(() => { del.classList.remove("armed"); del.textContent = "삭제"; }, 3000);
+        return;
+      }
+      changeOrder(o.id, null);
+    };
+  });
+}
+
+function clearList() {
+  revision++;
+  clearTimeout(expiryTimer);
+  clearTimeout(refreshTimer);
+  orders = [];
+  $("list").replaceChildren();
+}
+
+async function changeOrder(id, done) {
+  const query = done === null ? client.from(table).delete() : client.from(table).update({ done });
+  const { data, error } = await query.eq("id", id).select("id");
+  if (error || !data?.length) toast("변경하지 못했어요. 목록을 다시 확인해 주세요.");
+  await refresh();
+}
+
+async function refresh() {
+  if (!signedIn || document.hidden) return;
+  const current = ++revision;
+  clearTimeout(refreshTimer);
+  try {
+    const rows = [];
+    const size = 100;
+    for (let offset = 0; ; offset += size) {
+      let query = client.from(table).select("*").order("created_at", { ascending: false }).order("id");
+      if (room) query = query.eq("room", room);
+      const { data, error } = await query.range(offset, offset + size - 1);
+      if (current !== revision) return;
+      if (error) throw error;
+      rows.push(...data);
+      if (data.length < size) break;
+    }
+    orders = Array.from(new Map(rows.map(o => [o.id, o])).values());
+    draw();
+  } catch {
+    if (current !== revision) return;
+    orders = [];
+    $("list").replaceChildren();
+    $("status").textContent = "주문서를 불러오지 못했어요. 잠시 후 다시 연결합니다.";
+  }
+  if (current === revision) refreshTimer = setTimeout(refresh, 10000);
+}
+
+async function showAccount(session) {
+  clearList();
+  const current = revision;
+  signedIn = false;
+  $("tabs").hidden = $("roomControl").hidden = true;
+  $("login").hidden = !!session;
+  $("logout").hidden = !session;
+  if (!session) {
+    $("status").textContent = "선생님 구글 계정으로 로그인해 주세요.";
+    return;
+  }
+  $("status").textContent = "관리자 권한을 확인하고 있어요.";
+  const { data, error } = await client.rpc("song_maker_is_teacher");
+  if (current !== revision) return;
+  if (error || data !== true) {
+    $("status").textContent = error ? "권한을 확인하지 못했어요. 새로고침해 주세요." : "이 계정은 주문서를 열 수 없습니다. 로그아웃 후 선생님 계정으로 로그인해 주세요.";
+    return;
+  }
+  signedIn = true;
+  $("tabs").hidden = $("roomControl").hidden = false;
+  await refresh();
+}
+
+try {
+  const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/+esm");
+  client = createClient(url, publicKey, { auth: { flowType: "pkce", storage: sessionStorage, storageKey: "song-maker-admin" } });
+  $("login").onclick = async () => {
+    const returnUrl = new URL("admin.html", location.href);
+    if (room) returnUrl.searchParams.set("room", room);
+    const { error } = await client.auth.signInWithOAuth({ provider: "google", options: {
+      redirectTo: returnUrl.href, queryParams: { prompt: "select_account" }
+    }});
+    if (error) $("status").textContent = "구글 로그인을 시작하지 못했어요. 다시 시도해 주세요.";
+  };
+  $("logout").onclick = async () => {
+    signedIn = false;
+    clearList();
+    const { error } = await client.auth.signOut({ scope: "local" });
+    if (error) $("status").textContent = "로그아웃을 마치지 못했어요. 다시 눌러 주세요.";
+  };
+  client.auth.onAuthStateChange((event, session) => {
+    setTimeout(() => showAccount(session), 0);
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { if (signedIn) clearList(); }
+    else if (signedIn) refresh();
+  });
+} catch {
+  $("status").textContent = "로그인 서비스에 연결하지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.";
+}
+</script>
+</body>
+</html>

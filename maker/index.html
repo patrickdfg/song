@@ -1,0 +1,395 @@
+<!-- 초등 저학년이 그림 카드로 노래를 주문하면 수노·제미나이에 붙여 넣을 가사와 스타일을 만들어 주는 앱 -->
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>나만의 노래 주문서</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #2b2150;
+    --soft: #6b6390;
+    --bg: #fff8ef;
+    --card: #ffffff;
+    --violet: #7b5cff;
+    --pink: #ff4f9a;
+    --sun: #ffc94d;
+    --mint: #3cc6b8;
+    --line: #ece6ff;
+    --radius: 22px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font-family: "Jua", "맑은 고딕", "Apple SD Gothic Neo", sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+    min-height: 100dvh;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 20px 18px 120px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .brand { font-size: 22px; display: flex; align-items: center; gap: 8px; }
+  .dots { display: flex; gap: 6px; }
+  .dots span { width: 12px; height: 12px; border-radius: 50%; background: var(--line); }
+  .dots span.on { background: var(--violet); }
+  h1 { font-size: clamp(30px, 6vw, 46px); line-height: 1.2; margin: 28px 0 8px; font-weight: 400; }
+  .lead { font-size: clamp(18px, 3.4vw, 22px); color: var(--soft); margin: 0 0 24px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+  .pick {
+    font: inherit; color: inherit; cursor: pointer;
+    background: var(--card); border: 4px solid transparent; border-radius: var(--radius);
+    padding: 18px 10px 16px; display: flex; flex-direction: column; align-items: center; gap: 8px;
+    box-shadow: 0 4px 0 #e6ddff; transition: transform .12s ease, border-color .12s ease;
+    min-height: 150px; justify-content: center;
+  }
+  .pick:active { transform: translateY(3px); box-shadow: 0 1px 0 #e6ddff; }
+  .pick .emo { font-size: 56px; line-height: 1; }
+  .pick .name { font-size: 24px; }
+  .pick[aria-pressed="true"] { border-color: var(--pink); background: #fff0f6; }
+  .pick:focus-visible, .btn:focus-visible, input:focus-visible { outline: 4px solid var(--sun); outline-offset: 2px; }
+  .hint { font-size: 18px; color: var(--pink); margin: 14px 0 0; min-height: 26px; }
+  .field { background: var(--card); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 14px; box-shadow: 0 4px 0 #e6ddff; }
+  .field label { display: block; font-size: 22px; margin-bottom: 4px; }
+  .field small { display: block; font-size: 16px; color: var(--soft); margin-bottom: 10px; font-family: system-ui, sans-serif; }
+  .field input {
+    width: 100%; font: inherit; font-size: 24px; color: var(--ink);
+    border: 3px solid var(--line); border-radius: 14px; padding: 12px 14px; background: #fcfbff;
+  }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .chip { font: inherit; font-size: 17px; border: 2px solid var(--line); background: #fff; color: var(--soft); border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+  .bar {
+    position: fixed; left: 0; right: 0; bottom: 0; padding: 14px 18px calc(14px + env(safe-area-inset-bottom));
+    background: linear-gradient(to top, var(--bg) 70%, rgba(255,248,239,0));
+  }
+  .bar .in { max-width: 880px; margin: 0 auto; display: flex; gap: 12px; }
+  .btn {
+    font: inherit; font-size: clamp(20px, 4.6vw, 24px); border: 0; border-radius: 18px; padding: 16px 20px; cursor: pointer;
+    background: var(--violet); color: #fff; box-shadow: 0 5px 0 #5a3fd6; flex: 1;
+  }
+  .btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #5a3fd6; }
+  .btn.ghost { background: #fff; color: var(--violet); box-shadow: 0 5px 0 #e0d8ff; flex: 0 0 auto; }
+  .btn.pink { background: var(--pink); box-shadow: 0 5px 0 #d13777; }
+  .btn[disabled] { opacity: .45; cursor: not-allowed; }
+  .ticket { background: var(--card); border-radius: 28px; padding: 22px; box-shadow: 0 6px 0 #e6ddff; }
+  .ticket .top { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+  .ticket .cover { width: 84px; height: 84px; border-radius: 20px; display: grid; place-items: center; font-size: 46px; background: #fff0f6; flex: none; }
+  .ticket h2 { font-size: 30px; margin: 0; font-weight: 400; }
+  .ticket .by { color: var(--soft); font-size: 18px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 16px; }
+  .tag { background: #f1edff; border-radius: 999px; padding: 6px 12px; font-size: 18px; }
+  .lyrics { font-family: inherit; white-space: pre-line; font-size: 22px; line-height: 1.6; background: #fffaf2; border-radius: 18px; padding: 16px 18px; margin: 0; }
+  .teacher { margin-top: 22px; border-top: 3px dashed var(--line); padding-top: 18px; }
+  .teacher h3 { font-size: 22px; margin: 0 0 6px; font-weight: 400; }
+  .teacher p { font-family: system-ui, sans-serif; font-size: 15px; color: var(--soft); margin: 0 0 12px; }
+  .copyrow { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+  .copyrow code { flex: 1; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 15px; background: #f6f4ff; border-radius: 12px; padding: 10px 12px; overflow-wrap: anywhere; }
+  .copyrow .btn { font-size: 18px; padding: 10px 14px; flex: 0 0 auto; }
+  .toast { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 18px; border-radius: 999px; font-size: 18px; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .toast.show { opacity: 1; }
+  .hero { text-align: center; padding-top: 10px; }
+  .hero .big { font-size: 110px; line-height: 1; margin-top: 20px; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  #teacherLink { color: var(--soft); font-size: 14px; }
+  .field textarea { box-sizing: border-box; width: 100%; border: 2px solid var(--line); border-radius: 14px; padding: 12px; font: inherit; resize: vertical; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand"><span aria-hidden="true">🎵</span> 나만의 노래 주문서</div>
+    <a id="teacherLink" href="./admin.html">선생님 로그인</a>
+    <div class="dots" id="dots" aria-hidden="true"></div>
+  </header>
+  <main id="screen" aria-live="polite"></main>
+</div>
+<div class="bar"><div class="in" id="bar"></div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script type="module">
+import { url, publicKey, table } from "./config.js";
+
+const room = (new URLSearchParams(location.search).get("room") || "basic")
+  .replace(/[^0-9A-Za-z가-힣_-]/g, "").slice(0, 20) || "basic";
+document.getElementById("teacherLink").search = location.search;
+
+async function submitSong(id, data) {
+  const response = await fetch(url + "/rest/v1/" + table, {
+    method: "POST",
+    headers: { apikey: publicKey, "Content-Type": "application/json", Prefer: "return=minimal" },
+    body: JSON.stringify({ id, room, ...data })
+  });
+  if (response.ok) return;
+  if (response.status === 409 && (await response.json()).code === "23505") return;
+  throw new Error("submit-failed");
+}
+
+const MOODS = [
+  { id: "happy", emo: "😆", name: "신나요", adj: "신나는", en: "happy, upbeat", feel: "두근두근 신나요" },
+  { id: "joy", emo: "😊", name: "행복해요", adj: "행복한", en: "joyful, bright", feel: "방글방글 행복해" },
+  { id: "calm", emo: "😌", name: "편안해요", adj: "편안한", en: "calm, gentle", feel: "살랑살랑 편안해" },
+  { id: "brave", emo: "💪", name: "씩씩해요", adj: "씩씩한", en: "energetic, powerful", feel: "으쌰으쌰 힘이 나" },
+  { id: "dream", emo: "🌈", name: "신기해요", adj: "신비로운", en: "dreamy, magical", feel: "반짝반짝 신기해" },
+  { id: "miss", emo: "🥺", name: "보고 싶어요", adj: "그리운", en: "warm, touching", feel: "몽글몽글 보고 싶어" },
+];
+const GENRES = [
+  { id: "kids", emo: "🎈", name: "동요", en: "children's song" },
+  { id: "dance", emo: "🕺", name: "댄스", en: "kids dance pop" },
+  { id: "ballad", emo: "🌙", name: "발라드", en: "gentle ballad" },
+  { id: "rap", emo: "🎤", name: "랩", en: "fun kids rap" },
+  { id: "march", emo: "🥁", name: "행진곡", en: "marching band" },
+  { id: "lullaby", emo: "😴", name: "자장가", en: "lullaby" },
+];
+const INSTRUMENTS = [
+  { id: "piano", emo: "🎹", name: "피아노", en: "piano" },
+  { id: "guitar", emo: "🎸", name: "기타", en: "acoustic guitar" },
+  { id: "drum", emo: "🥁", name: "드럼", en: "drums" },
+  { id: "xylo", emo: "🔔", name: "실로폰", en: "xylophone" },
+  { id: "uke", emo: "🪕", name: "우쿨렐레", en: "ukulele" },
+  { id: "violin", emo: "🎻", name: "바이올린", en: "violin" },
+];
+const VOICES = [
+  { id: "kids", emo: "🧒", name: "어린이 목소리", en: "children's vocals" },
+  { id: "girl", emo: "👩", name: "여자 목소리", en: "female vocals" },
+  { id: "boy", emo: "👨", name: "남자 목소리", en: "male vocals" },
+  { id: "group", emo: "👨‍👩‍👧‍👦", name: "다 같이 합창", en: "group chorus" },
+];
+
+const STEPS = ["start", "mood", "genre", "inst", "voice", "words", "ticket"];
+let step = 0;
+let order = blank();
+
+function blank() {
+  return { artist: "", mood: null, genre: null, inst: [], voice: null, hero: "", like: "", say: "", title: "" };
+}
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const find = (list, id) => list.find((x) => x.id === id);
+
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => t.classList.remove("show"), 1600);
+}
+
+function dots() {
+  $("dots").innerHTML = STEPS.map((_, i) => `<span class="${i <= step ? "on" : ""}"></span>`).join("");
+}
+
+function cards(list, selected, multi) {
+  return `<div class="grid">${list.map((x) => {
+    const on = multi ? selected.includes(x.id) : selected === x.id;
+    return `<button class="pick" data-id="${x.id}" aria-pressed="${on}"><span class="emo" aria-hidden="true">${x.emo}</span><span class="name">${x.name}</span></button>`;
+  }).join("")}</div>`;
+}
+
+function bar(nextLabel, canNext, opts = {}) {
+  const back = step > 0 ? `<button class="btn ghost" id="back">◀ 뒤로</button>` : "";
+  $("bar").innerHTML = back + `<button class="btn ${opts.pink ? "pink" : ""}" id="next" ${canNext ? "" : "disabled"}>${nextLabel}</button>`;
+  if ($("back")) $("back").onclick = () => go(step - 1);
+  $("next").onclick = () => { if (canNext) (opts.onNext || (() => go(step + 1)))(); };
+}
+
+function go(n) {
+  step = Math.max(0, Math.min(STEPS.length - 1, n));
+  render();
+  window.scrollTo({ top: 0 });
+}
+
+function lyrics(o) {
+  const mood = find(MOODS, o.mood);
+  const hero = o.hero.trim();
+  const like = o.like.trim();
+  const say = o.say.trim();
+  return [
+    "[Verse]",
+    `안녕 안녕 나는 ${hero}`,
+    `${like} 정말 좋아`,
+    `${like} 생각하면`,
+    `마음이 ${mood.feel}`,
+    "",
+    "[Chorus]",
+    say,
+    say,
+    `랄랄라 ${hero} 노래`,
+    "다 같이 불러요",
+  ].join("\n");
+}
+
+function style(o) {
+  const parts = [find(GENRES, o.genre).en, find(MOODS, o.mood).en];
+  o.inst.forEach((id) => parts.push(find(INSTRUMENTS, id).en));
+  parts.push(find(VOICES, o.voice).en, "simple melody, easy to sing");
+  return parts.join(", ");
+}
+
+function songTitle(o) {
+  return o.title.trim() || `${o.hero.trim()}의 노래`;
+}
+
+function geminiPrompt(o) {
+  const g = find(GENRES, o.genre), m = find(MOODS, o.mood), v = find(VOICES, o.voice);
+  const inst = o.inst.map((id) => find(INSTRUMENTS, id).name).join(", ");
+  return `어린이가 부르기 쉬운 ${m.adj} 느낌의 ${g.name} 노래를 만들어 줘.\n- 제목: ${songTitle(o)}\n- 악기: ${inst}\n- 목소리: ${v.name}\n- 가사는 아래 그대로 한국어로 불러 줘.\n\n${lyrics(o)}${o.request?.trim() ? "\n\n추가 부탁: " + o.request.trim() : ""}`;
+}
+
+async function copy(text, label) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (e) {
+    const ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); } catch (e2) {}
+    ta.remove();
+  }
+  toast(`${label} 복사했어요`);
+}
+
+function render() {
+  dots();
+  const s = $("screen");
+  const name = STEPS[step];
+
+  if (name === "start") {
+    s.innerHTML = `
+      <div class="hero"><div class="big" aria-hidden="true">🎶</div>
+      <h1>오늘은 내가 작곡가!</h1>
+      <p class="lead">그림을 골라서 나만의 노래를 주문해요</p></div>
+      <div class="field">
+        <label for="artist">내 이름 또는 별명</label>
+        <small>선생님이 알아볼 이름을 적어 주세요.</small>
+        <input id="artist" maxlength="12" autocomplete="off" value="${esc(order.artist)}" placeholder="여기에 써요">
+      </div>`;
+    const inp = $("artist");
+    inp.oninput = () => { order.artist = inp.value; bar("시작하기 ▶", order.artist.trim().length > 0); };
+    bar("시작하기 ▶", order.artist.trim().length > 0);
+    return;
+  }
+
+  if (name === "mood" || name === "genre" || name === "voice") {
+    const map = {
+      mood: ["어떤 기분의 노래일까요?", "마음에 드는 그림을 하나 눌러요", MOODS],
+      genre: ["어떤 노래로 만들까요?", "하나를 골라요", GENRES],
+      voice: ["누가 불러 줄까요?", "목소리를 하나 골라요", VOICES],
+    }[name];
+    s.innerHTML = `<h1>${map[0]}</h1><p class="lead">${map[1]}</p>${cards(map[2], order[name], false)}`;
+    s.querySelectorAll(".pick").forEach((b) => b.onclick = () => { order[name] = b.dataset.id; render(); });
+    bar("다음 ▶", !!order[name]);
+    return;
+  }
+
+  if (name === "inst") {
+    s.innerHTML = `<h1>어떤 악기가 좋아요?</h1><p class="lead">두 개까지 고를 수 있어요</p>${cards(INSTRUMENTS, order.inst, true)}<p class="hint" id="hint"></p>`;
+    s.querySelectorAll(".pick").forEach((b) => b.onclick = () => {
+      const id = b.dataset.id;
+      if (order.inst.includes(id)) order.inst = order.inst.filter((x) => x !== id);
+      else if (order.inst.length < 2) order.inst.push(id);
+      else { $("hint").textContent = "두 개까지만 골라요. 하나를 빼고 다시 눌러요"; return; }
+      render();
+    });
+    bar("다음 ▶", order.inst.length > 0);
+    return;
+  }
+
+  if (name === "words") {
+    const f = (key, label, help, chips) => `
+      <div class="field">
+        <label for="${key}">${label}</label>
+        <small>${help}</small>
+        <input id="${key}" data-k="${key}" maxlength="20" autocomplete="off" value="${esc(order[key])}" placeholder="여기에 써요">
+        ${chips ? `<div class="chips">${chips.map((c) => `<button class="chip" data-k="${key}" data-v="${c}">${c}</button>`).join("")}</div>` : ""}
+      </div>`;
+    s.innerHTML = `<h1>노래 가사를 채워요</h1><p class="lead">빈칸에 짧게 써요. 아래 단어를 눌러도 돼요</p>
+      ${f("hero", "① 노래 주인공은?", "나, 우리 반, 우리 집 강아지…", ["나", "우리 반", "우리 가족", "강아지"])}
+      ${f("like", "② 좋아하는 것은?", "먹을 것, 놀이, 장소 무엇이든", ["떡볶이", "놀이터", "축구", "그림 그리기"])}
+      ${f("say", "③ 노래로 하고 싶은 말은?", "친구나 가족에게 하고 싶은 말", ["우리 같이 놀자", "고마워 사랑해", "오늘도 힘내"])}
+      ${f("title", "④ 노래 제목 (안 써도 돼요)", "비워 두면 '주인공의 노래'가 돼요", null)}
+      <div class="field"><label for="request">⑤ AI에게 더 부탁할 말 (선택)</label>
+        <textarea id="request" maxlength="500" rows="3" placeholder="예: 후렴에 우리 반 이름을 넣어 줘">${esc(order.request || "")}</textarea></div>`;
+    $("request").oninput = () => { order.request = $("request").value; };
+    const ok = () => order.hero.trim() && order.like.trim() && order.say.trim();
+    s.querySelectorAll("input").forEach((inp) => inp.oninput = () => { order[inp.dataset.k] = inp.value; bar("주문서 미리 보기", !!ok(), { pink: true, onNext: finish }); });
+    s.querySelectorAll(".chip").forEach((c) => c.onclick = () => { order[c.dataset.k] = c.dataset.v; $(c.dataset.k).value = c.dataset.v; bar("주문서 미리 보기", !!ok(), { pink: true, onNext: finish }); });
+    bar("주문서 미리 보기", !!ok(), { pink: true, onNext: finish });
+    return;
+  }
+
+  if (name === "ticket") {
+    const o = order;
+    const m = find(MOODS, o.mood), g = find(GENRES, o.genre), v = find(VOICES, o.voice);
+    const st = style(o), ly = lyrics(o), gp = geminiPrompt(o);
+    s.innerHTML = `
+      <h1>주문서가 완성됐어요!</h1>
+      <p class="lead">아래 ‘선생님께 보내기’를 누르면 주문서가 24시간 보관돼요.</p>
+      <div class="ticket">
+        <div class="top"><div class="cover" aria-hidden="true">${m.emo}</div>
+          <div><h2>${esc(songTitle(o))}</h2><div class="by">노래 ${esc(o.artist)}</div></div></div>
+        <div class="tags">
+          <span class="tag">${m.emo} ${m.name}</span><span class="tag">${g.emo} ${g.name}</span>
+          ${o.inst.map((id) => { const x = find(INSTRUMENTS, id); return `<span class="tag">${x.emo} ${x.name}</span>`; }).join("")}
+          <span class="tag">${v.emo} ${v.name}</span>
+        </div>
+        <pre class="lyrics">${esc(ly)}</pre>
+        ${o.request?.trim() ? `<p>AI에게 부탁한 말 · ${esc(o.request.trim())}</p>` : ""}
+        <div class="teacher">
+          <h3>선생님용 복사하기</h3>
+          <p>수노: 가사는 Lyrics 칸, 스타일은 Style of Music 칸에 붙여 넣으세요. 제미나이: 한 번에 복사해 음악 만들기에 붙여 넣으세요.</p>
+          <div class="copyrow"><code>${esc(songTitle(o))}</code><button class="btn ghost" data-c="title">제목</button></div>
+          <div class="copyrow"><code>${esc(st)}</code><button class="btn ghost" data-c="style">스타일</button></div>
+          <div class="copyrow"><code>가사 ${ly.split("\n").length}줄</code><button class="btn ghost" data-c="lyrics">가사</button></div>
+          <div class="copyrow"><code>제미나이용 한 번에</code><button class="btn ghost" data-c="gemini">한 번에</button></div>
+        </div>
+      </div>`;
+    const texts = { title: [songTitle(o), "제목"], style: [st, "스타일"], lyrics: [ly, "가사"], gemini: [gp, "제미나이용 부탁"] };
+    s.querySelectorAll("[data-c]").forEach((b) => b.onclick = () => copy(...texts[b.dataset.c]));
+    if (!o.sent) {
+      $("bar").innerHTML = `<button class="btn ghost" id="edit">✏️ 고치기</button><button class="btn pink" id="send">📮 선생님께 보내기</button>`;
+      $("send").onclick = async () => {
+        const btn = $("send");
+        btn.disabled = true; $("edit").disabled = true; btn.textContent = "보내는 중…";
+        try {
+          await submitSong(o.sendId, {
+            artist: o.artist.trim(), title: songTitle(o), mood: m.name, genre: g.name,
+            inst: o.inst.map((id) => find(INSTRUMENTS, id).name), voice: v.name,
+            lyrics: ly, style: st, gemini: gp,
+          });
+          o.sent = true; o.sentAt = Date.now(); render();
+          setTimeout(clearExpiredTicket, 86400000);
+          toast("선생님께 보냈어요!");
+        } catch (e) {
+          btn.disabled = false; $("edit").disabled = false; btn.textContent = "📮 다시 보내기";
+          toast("보내지 못했어요. 선생님을 불러 주세요");
+        }
+      };
+    } else {
+      $("bar").innerHTML = `<button class="btn" id="again">🎵 새 노래</button>`;
+      $("again").onclick = () => { order = blank(); go(0); };
+    }
+    if ($("edit")) $("edit").onclick = () => go(STEPS.indexOf("words"));
+    if (o.sent) s.querySelector(".lead").textContent = "선생님께 보냈어요! 노래가 나올 때까지 표지를 그려요";
+  }
+}
+
+function finish() {
+  order.sendId = crypto.randomUUID();
+  order.sent = false;
+  go(STEPS.indexOf("ticket"));
+}
+
+function clearExpiredTicket() {
+  if (order.sentAt && Date.now() - order.sentAt >= 86400000) {
+    order = blank(); go(0);
+  }
+}
+window.addEventListener("pageshow", clearExpiredTicket);
+document.addEventListener("visibilitychange", clearExpiredTicket);
+render();
+</script>
+</body>
+</html>

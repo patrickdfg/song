@@ -170,15 +170,22 @@
         <option value="piano">피아노 (맑음)</option>
         <option value="guitar">일렉 기타</option>
         <option value="flute">플루트 (부드러움)</option>
+        <option value="musicbox">오르골 (반짝반짝)</option>
+        <option value="xylophone">실로폰 (똑똑)</option>
+        <option value="trumpet">트럼펫 (빵빠레)</option>
+        <option value="whistle">휘파람 (휘~)</option>
       </select>
     </div>
 
     <div class="control-group">
       <span>🥁 리듬:</span>
-      <select id="drumKitSelect">
+      <select id="drumKitSelect" onchange="changeKit()">
         <option value="pop">신나는 팝</option>
         <option value="808">힙합 비트</option>
         <option value="retro">게임기 효과음</option>
+        <option value="march">씩씩한 행진곡</option>
+        <option value="clap">박수 리듬</option>
+        <option value="janggu">우리 장단 (장구)</option>
       </select>
     </div>
 
@@ -496,10 +503,7 @@ function loadNursery(idx, seedOnly) {
     }
   });
   const maxStep = seedOnly ? 32 : 64;
-  for (let c = 0; c < maxStep; c += 4) {
-    if (c % 8 === 0) drumGrid[2][c] = true;
-    if (c % 8 === 4) drumGrid[1][c] = true;
-  }
+  fillDrums(maxStep, false);
   renderGrid();
   document.getElementById('aiStatus').innerHTML = seedOnly
     ? `🌱 <b>${song.title}</b>의 앞부분(1~4마디)을 불러왔어요! 이제 <b>[✨ AI 만들기]</b> 버튼을 눌러 뒷부분을 완성해 보세요!`
@@ -543,82 +547,176 @@ function generateAI() {
   });
   melodyGrid[Math.random() < 0.5 ? 7 : 0][60] = true;
 
-  for (let c = 0; c < 64; c++) {
-    if (c % 8 === 0) drumGrid[2][c] = true;
-    if (c % 8 === 4) drumGrid[1][c] = true;
-    if (c % 2 === 0 && Math.random() < 0.65) drumGrid[0][c] = true;
-  }
+  fillDrums(64, true);
 
   renderGrid();
   document.getElementById('aiStatus').innerHTML = `✨ <b>AI 작곡 완료!</b> 앞마디의 리듬을 살려 5~8마디 뒷부분과 드럼 비트를 새롭게 만들었어요. 마음에 들 때까지 <b>[✨ AI 만들기]</b>를 또 눌러도 돼요!`;
   if (!isPlaying) togglePlay();
 }
 
-function playNote(freq, time = null, duration = 0.25) {
-  ensureAudio();
-  const t = time ?? audioCtx.currentTime;
-  const inst = document.getElementById('instSelect').value;
-  const osc = audioCtx.createOscillator();
-  const gain = audioCtx.createGain();
+// 리듬 종류별 북 박자 (한 마디 8칸 안의 위치). 0줄=치, 1줄=짝, 2줄=쿵
+const KIT_PATTERNS = {
+  pop:    { kick: [0], snare: [4], hat: [] },
+  '808':  { kick: [0, 5], snare: [4], hat: [0, 1, 2, 3, 4, 5, 6, 7] },
+  retro:  { kick: [0, 4], snare: [2, 6], hat: [1, 3, 5, 7] },
+  march:  { kick: [0, 4], snare: [2, 3, 6, 7], hat: [0] },
+  clap:   { kick: [0, 2], snare: [4], hat: [6] },
+  janggu: { kick: [0, 4], snare: [0, 3], hat: [2, 5, 6, 7] }
+};
+const KIT_LABELS = {
+  march:  ['심벌(챙)', '작은북(다닥)', '큰북(둥)'],
+  clap:   ['손가락(딱)', '손뼉(짝)', '발(쿵)'],
+  janggu: ['채(기)', '채편(덕)', '궁편(쿵)']
+};
+const DEFAULT_LABELS = DRUMS.map(d => d.name);
 
-  if (inst === 'marimba') {
-    osc.type = 'sine';
-    gain.gain.setValueAtTime(0.35, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
-  } else if (inst === 'piano') {
-    osc.type = 'triangle';
-    gain.gain.setValueAtTime(0.3, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
-  } else if (inst === 'chiptune') {
-    osc.type = 'square';
-    gain.gain.setValueAtTime(0.14, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
-  } else if (inst === 'guitar') {
-    osc.type = 'sawtooth';
-    gain.gain.setValueAtTime(0.16, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
-  } else {
-    osc.type = 'sine';
-    gain.gain.setValueAtTime(0.01, t);
-    gain.gain.linearRampToValueAtTime(0.28, t + 0.05);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+function currentKit() { return document.getElementById('drumKitSelect').value; }
+
+function fillDrums(maxStep, extraHat) {
+  const kit = currentKit();
+  const p = KIT_PATTERNS[kit];
+  drumGrid = Array.from({ length: DRUMS.length }, () => Array(STEPS).fill(false));
+  for (let c = 0; c < maxStep; c++) {
+    const b = c % 8;
+    if (p.kick.includes(b)) drumGrid[2][c] = true;
+    if (p.snare.includes(b)) drumGrid[1][c] = true;
+    if (p.hat.includes(b)) drumGrid[0][c] = true;
+    // 신나는 팝은 원래처럼 AI 만들기 때 치(하이햇)를 무작위로 넣는다
+    if (kit === 'pop' && extraHat && c % 2 === 0 && Math.random() < 0.65) drumGrid[0][c] = true;
   }
+}
 
+function updateDrumLabels() {
+  const names = KIT_LABELS[currentKit()] || DEFAULT_LABELS;
+  document.querySelectorAll('#drumGrid .note-label').forEach((el, i) => el.textContent = names[i]);
+}
+
+function changeKit() {
+  updateDrumLabels();
+  let last = -1;
+  for (let r = 0; r < NOTES.length; r++) for (let c = 0; c < STEPS; c++) if (melodyGrid[r][c]) last = Math.max(last, c);
+  if (last >= 0) fillDrums(last >= 32 ? 64 : 32, true);
+  renderGrid();
+  ensureAudio();
+  const t = audioCtx.currentTime + 0.02;
+  synthDrum(audioCtx, audioCtx.destination, currentKit(), 'kick', t);
+  synthDrum(audioCtx, audioCtx.destination, currentKit(), 'snare', t + 0.25);
+  synthDrum(audioCtx, audioCtx.destination, currentKit(), 'hihat', t + 0.5);
+}
+
+function noiseBuffer(ctx) {
+  if (ctx._noise) return ctx._noise;
+  const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.5), ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  ctx._noise = buf;
+  return buf;
+}
+
+function tone(ctx, dest, type, freq, t, peak, decay, attack = 0) {
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
   osc.frequency.setValueAtTime(freq, t);
+  if (attack > 0) {
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(peak, t + attack);
+  } else {
+    gain.gain.setValueAtTime(peak, t);
+  }
+  gain.gain.exponentialRampToValueAtTime(0.001, t + attack + decay);
   osc.connect(gain);
-  gain.connect(audioCtx.destination);
+  gain.connect(dest);
   osc.start(t);
-  osc.stop(t + duration + 0.15);
+  osc.stop(t + attack + decay + 0.05);
+  return osc;
+}
+
+function noise(ctx, dest, t, peak, decay, filterType, freq) {
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuffer(ctx);
+  const f = ctx.createBiquadFilter();
+  f.type = filterType;
+  f.frequency.setValueAtTime(freq, t);
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(peak, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + decay);
+  src.connect(f); f.connect(gain); gain.connect(dest);
+  src.start(t);
+  src.stop(t + decay + 0.05);
+}
+
+function synthNote(ctx, dest, inst, freq, t) {
+  if (inst === 'marimba') {
+    tone(ctx, dest, 'sine', freq, t, 0.35, 0.22);
+  } else if (inst === 'piano') {
+    tone(ctx, dest, 'triangle', freq, t, 0.3, 0.4);
+  } else if (inst === 'chiptune') {
+    tone(ctx, dest, 'square', freq, t, 0.14, 0.18);
+  } else if (inst === 'guitar') {
+    tone(ctx, dest, 'sawtooth', freq, t, 0.16, 0.32);
+  } else if (inst === 'musicbox') {
+    tone(ctx, dest, 'sine', freq * 2, t, 0.25, 0.7);
+    tone(ctx, dest, 'sine', freq * 4, t, 0.06, 0.3);
+  } else if (inst === 'xylophone') {
+    tone(ctx, dest, 'triangle', freq * 2, t, 0.32, 0.25);
+    tone(ctx, dest, 'sine', freq * 6, t, 0.05, 0.05);
+  } else if (inst === 'trumpet') {
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(1800, t);
+    f.connect(dest);
+    tone(ctx, f, 'sawtooth', freq, t, 0.22, 0.3, 0.03);
+  } else if (inst === 'whistle') {
+    const osc = tone(ctx, dest, 'sine', freq * 2, t, 0.22, 0.35, 0.04);
+    const lfo = ctx.createOscillator();
+    const depth = ctx.createGain();
+    lfo.frequency.setValueAtTime(6, t);
+    depth.gain.setValueAtTime(10, t);
+    lfo.connect(depth); depth.connect(osc.frequency);
+    lfo.start(t); lfo.stop(t + 0.45);
+  } else {
+    tone(ctx, dest, 'sine', freq, t, 0.28, 0.3, 0.05);
+  }
+}
+
+function synthDrum(ctx, dest, kit, type, t) {
+  if (kit === '808') {
+    if (type === 'kick') { const o = tone(ctx, dest, 'sine', 110, t, 0.6, 0.45); o.frequency.exponentialRampToValueAtTime(35, t + 0.4); }
+    else if (type === 'snare') noise(ctx, dest, t, 0.35, 0.18, 'bandpass', 1800);
+    else noise(ctx, dest, t, 0.15, 0.04, 'highpass', 7000);
+  } else if (kit === 'retro') {
+    if (type === 'kick') { const o = tone(ctx, dest, 'square', 200, t, 0.18, 0.1); o.frequency.exponentialRampToValueAtTime(60, t + 0.1); }
+    else if (type === 'snare') { const o = tone(ctx, dest, 'square', 440, t, 0.12, 0.08); o.frequency.exponentialRampToValueAtTime(220, t + 0.08); }
+    else tone(ctx, dest, 'square', 1800, t, 0.06, 0.03);
+  } else if (kit === 'march') {
+    if (type === 'kick') { const o = tone(ctx, dest, 'sine', 90, t, 0.5, 0.25); o.frequency.exponentialRampToValueAtTime(50, t + 0.2); }
+    else if (type === 'snare') { noise(ctx, dest, t, 0.35, 0.15, 'highpass', 1500); tone(ctx, dest, 'triangle', 200, t, 0.15, 0.08); }
+    else noise(ctx, dest, t, 0.14, 0.3, 'highpass', 5000);
+  } else if (kit === 'clap') {
+    if (type === 'kick') { const o = tone(ctx, dest, 'sine', 80, t, 0.5, 0.12); o.frequency.exponentialRampToValueAtTime(40, t + 0.12); noise(ctx, dest, t, 0.15, 0.06, 'lowpass', 400); }
+    else if (type === 'snare') { [0, 0.012, 0.024].forEach(d => noise(ctx, dest, t + d, 0.4, 0.12, 'bandpass', 1200)); }
+    else noise(ctx, dest, t, 0.25, 0.03, 'highpass', 3000);
+  } else if (kit === 'janggu') {
+    if (type === 'kick') { const o = tone(ctx, dest, 'sine', 120, t, 0.55, 0.35); o.frequency.exponentialRampToValueAtTime(80, t + 0.3); }
+    else if (type === 'snare') { tone(ctx, dest, 'triangle', 600, t, 0.3, 0.06); noise(ctx, dest, t, 0.2, 0.03, 'highpass', 2500); }
+    else tone(ctx, dest, 'triangle', 900, t, 0.12, 0.03);
+  } else {
+    // 신나는 팝: 원래 소리
+    if (type === 'kick') { const o = tone(ctx, dest, 'sine', 140, t, 0.45, 0.15); o.frequency.exponentialRampToValueAtTime(42, t + 0.12); }
+    else if (type === 'snare') { const o = tone(ctx, dest, 'triangle', 220, t, 0.3, 0.12); o.frequency.exponentialRampToValueAtTime(90, t + 0.1); }
+    else tone(ctx, dest, 'square', 900, t, 0.08, 0.05);
+  }
+}
+
+function playNote(freq, time = null) {
+  ensureAudio();
+  synthNote(audioCtx, audioCtx.destination, document.getElementById('instSelect').value, freq, time ?? audioCtx.currentTime);
 }
 
 function playDrum(type, time = null) {
   ensureAudio();
-  const t = time ?? audioCtx.currentTime;
-  const osc = audioCtx.createOscillator();
-  const gain = audioCtx.createGain();
-
-  if (type === 'kick') {
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(140, t);
-    osc.frequency.exponentialRampToValueAtTime(42, t + 0.12);
-    gain.gain.setValueAtTime(0.45, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
-  } else if (type === 'snare') {
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(220, t);
-    osc.frequency.exponentialRampToValueAtTime(90, t + 0.1);
-    gain.gain.setValueAtTime(0.3, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
-  } else {
-    osc.type = 'square';
-    osc.frequency.setValueAtTime(900, t);
-    gain.gain.setValueAtTime(0.08, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
-  }
-  osc.connect(gain);
-  gain.connect(audioCtx.destination);
-  osc.start(t);
-  osc.stop(t + 0.16);
+  synthDrum(audioCtx, audioCtx.destination, currentKit(), type, time ?? audioCtx.currentTime);
 }
 
 function togglePlay() {
@@ -669,39 +767,19 @@ function clearAll(silent = false) {
 
 async function exportWAV() {
   const stepSec = 60 / bpm / 2;
-  const totalSec = STEPS * stepSec + 0.5;
+  const totalSec = STEPS * stepSec + 1;
   const sampleRate = 44100;
   const offline = new OfflineAudioContext(1, Math.ceil(totalSec * sampleRate), sampleRate);
 
+  const inst = document.getElementById('instSelect').value;
+  const kit = currentKit();
   for (let c = 0; c < STEPS; c++) {
     const t = c * stepSec;
     for (let r = 0; r < NOTES.length; r++) {
-      if (melodyGrid[r][c]) {
-        const osc = offline.createOscillator();
-        const gain = offline.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(NOTES[r].freq, t);
-        gain.gain.setValueAtTime(0.28, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
-        osc.connect(gain);
-        gain.connect(offline.destination);
-        osc.start(t);
-        osc.stop(t + 0.4);
-      }
+      if (melodyGrid[r][c]) synthNote(offline, offline.destination, inst, NOTES[r].freq, t);
     }
     for (let r = 0; r < DRUMS.length; r++) {
-      if (drumGrid[r][c]) {
-        const osc = offline.createOscillator();
-        const gain = offline.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(r === 2 ? 130 : 240, t);
-        gain.gain.setValueAtTime(0.25, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
-        osc.connect(gain);
-        gain.connect(offline.destination);
-        osc.start(t);
-        osc.stop(t + 0.15);
-      }
+      if (drumGrid[r][c]) synthDrum(offline, offline.destination, kit, DRUMS[r].type, t);
     }
   }
 

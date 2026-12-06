@@ -17,6 +17,7 @@
   .tabs { display: flex; gap: 6px; }
   .tabs button, .room button { font: inherit; font-size: 15px; border: 2px solid var(--line); background: #fff; color: var(--soft); border-radius: 999px; padding: 6px 14px; cursor: pointer; }
   .tabs button[aria-pressed="true"] { background: var(--violet); border-color: var(--violet); color: #fff; }
+  .padlet { font-size: 15px; background: var(--pink); color: #fff; text-decoration: none; border-radius: 999px; padding: 7px 14px; }
   .status { font-size: 14px; color: var(--soft); margin: 0 0 14px; }
   .warn { background: #fff4e0; border: 2px solid #f2d49b; border-radius: 14px; padding: 14px 16px; line-height: 1.6; }
   .warn code { background: #fff; padding: 1px 6px; border-radius: 6px; }
@@ -49,6 +50,7 @@
 <div class="wrap">
   <header>
     <h1>🎵 노래 주문서 · 선생님 페이지</h1>
+    <a class="padlet" href="https://padlet.app/qr-code/s0265bbvmk9ukdxxps3r?source=dialog" target="_blank" rel="noopener">🎵 노래 공유 패들렛 열기</a>
     <div class="room"><label for="room">반 코드</label><input id="room" maxlength="20"><button id="go">바꾸기</button></div>
     <div class="tabs" role="group" aria-label="보기">
       <button data-f="todo" aria-pressed="true">만들 것</button>
